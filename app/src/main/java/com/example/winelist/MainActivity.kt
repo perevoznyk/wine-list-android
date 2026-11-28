@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -51,6 +52,13 @@ import java.io.FileOutputStream
 
 private val Red = Color(0xFFB71C1C)
 private val WineTypes = listOf("Red Wine", "White Wine", "Rosé", "Sparkling", "Dessert", "Fortified")
+
+private val WineCountries = listOf(
+    "Argentina", "Australia", "Austria", "Brazil", "Bulgaria", "Canada", "Chile", "Croatia",
+    "France", "Georgia", "Germany", "Greece", "Hungary", "Israel", "Italy", "Lebanon",
+    "Mexico", "Moldova", "Morocco", "New Zealand", "Portugal", "Romania", "Slovenia",
+    "South Africa", "Spain", "Switzerland", "Uruguay", "USA"
+)
 
 enum class SortMode(val label: String) {
     NAME("Name A–Z"), RATING("Rating (best first)"), NEWEST("Newest first")
@@ -334,6 +342,46 @@ fun Thumb(path: String?, size: Dp) {
 }
 
 @Composable
+fun PhotoView(path: String?, modifier: Modifier) {
+    val bmp by produceState<ImageBitmap?>(null, path) {
+        value = path?.let { withContext(Dispatchers.IO) { Images.load(it, 1400)?.asImageBitmap() } }
+    }
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFEEEEEE)),
+        contentAlignment = Alignment.Center
+    ) {
+        val b = bmp
+        if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        else Text("🍷", fontSize = 64.sp)
+    }
+}
+
+/** Free text field with a dropdown of common wine countries. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CountryField(value: String, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    // when the text already is a full country name, show the whole list again
+    val items = if (WineCountries.any { it.equals(value.trim(), true) }) WineCountries
+                else WineCountries.filter { it.contains(value.trim(), true) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { onChange(it); open = true },
+            label = { Text("Country") },
+            singleLine = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.menuAnchor().fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = open && items.isNotEmpty(), onDismissRequest = { open = false }) {
+            items.forEach { c ->
+                DropdownMenuItem(text = { Text(c) }, onClick = { onChange(c); open = false })
+            }
+        }
+    }
+}
+
+@Composable
 fun Stars(rating: Int, size: Dp = 28.dp, onSet: ((Int) -> Unit)? = null) {
     Row {
         for (i in 1..5) {
@@ -397,7 +445,7 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Thumb(photo, 160.dp)
+            PhotoView(photo, Modifier.fillMaxWidth().height(340.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = {
                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", camFile)
@@ -408,7 +456,7 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
                 }) { Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Gallery") }
             }
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(country, { country = it }, label = { Text("Country") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            CountryField(country) { country = it }
             Stars(rating, 44.dp) { rating = if (it == rating) it - 1 else it }
             OutlinedTextField(type, { type = it }, label = { Text("Type") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

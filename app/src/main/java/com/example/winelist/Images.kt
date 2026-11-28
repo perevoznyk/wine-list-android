@@ -28,6 +28,16 @@ object Images {
         return Bitmap.createScaledBitmap(square, size, size, true)
     }
 
+    /** Full photo (not cropped), downsampled so its longest side is about maxSide pixels. */
+    fun load(path: String, maxSide: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0) return null
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
     /** Copies a picked/captured image into app storage (downscaled, rotated correctly). */
     fun saveFromUri(ctx: Context, uri: Uri, maxSide: Int = 1280): String? {
         val cr = ctx.contentResolver
