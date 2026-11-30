@@ -84,7 +84,7 @@ object PdfExporter {
             val name = TextUtils.ellipsize(w.name, namePaint, W - M - tx, TextUtils.TruncateAt.END).toString()
             c.drawText(name, tx, y + 26, namePaint)
             for (i in 0 until 5) drawStar(c, tx + 8 + i * 20f, y + 42, 8f, if (i < w.rating) red else grey)
-            c.drawText(listOf(w.type, w.country).filter { it.isNotBlank() }.joinToString(" · "), tx, y + 68, typePaint)
+            c.drawText(listOf(w.type, w.country, w.shop).filter { it.isNotBlank() }.joinToString(" · "), tx, y + 68, typePaint)
             c.drawLine(M.toFloat(), y + ROW, (W - M).toFloat(), y + ROW, line)
             y += ROW
         }
@@ -141,14 +141,14 @@ object PdfExporter {
     }
 }
 
-/** CSV export/import (no images). Columns: name,rating,type,country (country optional on import) */
+/** CSV export/import (no images). Columns: name,rating,type,country,shop (last two optional on import) */
 object Csv {
 
     fun write(wines: List<Wine>): String {
         val sb = StringBuilder("\uFEFF")   // BOM so Excel shows accents (ã, é...) correctly
-        sb.append("name,rating,type,country\r\n")
+        sb.append("name,rating,type,country,shop\r\n")
         for (w in wines) {
-            sb.append(esc(w.name)).append(',').append(w.rating).append(',').append(esc(w.type)).append(',').append(esc(w.country)).append("\r\n")
+            sb.append(esc(w.name)).append(',').append(w.rating).append(',').append(esc(w.type)).append(',').append(esc(w.country)).append(',').append(esc(w.shop)).append("\r\n")
         }
         return sb.toString()
     }
@@ -191,7 +191,8 @@ object Csv {
             val rating = r.getOrNull(1)?.trim()?.toDoubleOrNull()?.toInt()?.coerceIn(0, 5) ?: 0
             val type = r.getOrNull(2)?.trim().orEmpty()
             val country = r.getOrNull(3)?.trim().orEmpty()
-            Wine(name = name, rating = rating, type = type, photo = null, country = country)
+            val shop = r.getOrNull(4)?.trim().orEmpty()
+            Wine(name = name, rating = rating, type = type, photo = null, country = country, shop = shop)
         }
     }
 }

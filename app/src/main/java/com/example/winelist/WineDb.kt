@@ -11,10 +11,11 @@ data class Wine(
     val rating: Int,      // 0..5 stars
     val type: String,     // e.g. "Red Wine"
     val photo: String?,   // absolute path of the photo file, or null
-    val country: String = ""
+    val country: String = "",
+    val shop: String = ""
 )
 
-class WineDb(ctx: Context) : SQLiteOpenHelper(ctx, "wines.db", null, 2) {
+class WineDb(ctx: Context) : SQLiteOpenHelper(ctx, "wines.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -24,19 +25,21 @@ class WineDb(ctx: Context) : SQLiteOpenHelper(ctx, "wines.db", null, 2) {
                 "rating INTEGER NOT NULL DEFAULT 0, " +
                 "type TEXT NOT NULL DEFAULT '', " +
                 "photo TEXT, " +
-                "country TEXT NOT NULL DEFAULT '')"
+                "country TEXT NOT NULL DEFAULT '', " +
+                "shop TEXT NOT NULL DEFAULT '')"
         )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE wines ADD COLUMN country TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE wines ADD COLUMN shop TEXT NOT NULL DEFAULT ''")
     }
 
     fun all(): List<Wine> {
         val list = mutableListOf<Wine>()
-        readableDatabase.rawQuery("SELECT id,name,rating,type,photo,country FROM wines", null).use { c ->
+        readableDatabase.rawQuery("SELECT id,name,rating,type,photo,country,shop FROM wines", null).use { c ->
             while (c.moveToNext()) {
-                list += Wine(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3), c.getString(4), c.getString(5) ?: "")
+                list += Wine(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3), c.getString(4), c.getString(5) ?: "", c.getString(6) ?: "")
             }
         }
         return list
@@ -48,6 +51,7 @@ class WineDb(ctx: Context) : SQLiteOpenHelper(ctx, "wines.db", null, 2) {
         put("type", w.type)
         put("photo", w.photo)
         put("country", w.country)
+        put("shop", w.shop)
     }
 
     fun insert(w: Wine): Long = writableDatabase.insert("wines", null, values(w))

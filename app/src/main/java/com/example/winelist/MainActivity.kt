@@ -60,6 +60,11 @@ private val WineCountries = listOf(
     "South Africa", "Spain", "Switzerland", "Uruguay", "USA"
 )
 
+private val Shops = listOf(
+    "Aldi", "Albert Heijn", "Bio-Planet", "Carrefour", "Colruyt", "Delhaize",
+    "Jumbo", "Lidl", "Match", "OKay", "Spar"
+)
+
 enum class SortMode(val label: String) {
     NAME("Name A–Z"), RATING("Rating (best first)"), NEWEST("Newest first")
 }
@@ -107,7 +112,7 @@ fun App(db: WineDb) {
     val visible = remember(wines, query, sort, typeFilter) {
         wines
             .filter { typeFilter == null || it.type == typeFilter }
-            .filter { it.name.contains(query, true) || it.type.contains(query, true) || it.country.contains(query, true) }
+            .filter { it.name.contains(query, true) || it.type.contains(query, true) || it.country.contains(query, true) || it.shop.contains(query, true) }
             .let {
                 when (sort) {
                     SortMode.NAME -> it.sortedBy { w -> w.name.lowercase() }
@@ -320,6 +325,7 @@ fun WineRow(w: Wine, onClick: () -> Unit, onLongClick: () -> Unit) {
                     listOf(w.type, w.country).filter { it.isNotBlank() }.joinToString(" · "),
                     fontSize = 18.sp, fontStyle = FontStyle.Italic
                 )
+                if (w.shop.isNotBlank()) Text(w.shop, fontSize = 16.sp, color = Color.Gray)
             }
         }
     }
@@ -356,19 +362,19 @@ fun PhotoView(path: String?, modifier: Modifier) {
     }
 }
 
-/** Free text field with a dropdown of common wine countries. */
+/** Free text field with a dropdown of suggestions (countries, shops...). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CountryField(value: String, onChange: (String) -> Unit) {
+fun SuggestField(label: String, value: String, options: List<String>, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     // when the text already is a full country name, show the whole list again
-    val items = if (WineCountries.any { it.equals(value.trim(), true) }) WineCountries
-                else WineCountries.filter { it.contains(value.trim(), true) }
+    val items = if (options.any { it.equals(value.trim(), true) }) options
+                else options.filter { it.contains(value.trim(), true) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
         OutlinedTextField(
             value = value,
             onValueChange = { onChange(it); open = true },
-            label = { Text("Country") },
+            label = { Text(label) },
             singleLine = true,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             modifier = Modifier.menuAnchor().fillMaxWidth()
@@ -400,6 +406,7 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
     var name by remember { mutableStateOf(orig.name) }
     var type by remember { mutableStateOf(orig.type) }
     var country by remember { mutableStateOf(orig.country) }
+    var shop by remember { mutableStateOf(orig.shop) }
     var rating by remember { mutableStateOf(orig.rating) }
     var photo by remember { mutableStateOf(orig.photo) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -430,7 +437,7 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
                     if (orig.id != 0L) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete") }
                     IconButton(onClick = {
                         if (name.isBlank()) Toast.makeText(ctx, "Enter a name", Toast.LENGTH_SHORT).show()
-                        else onSave(orig.copy(name = name.trim(), type = type.trim(), country = country.trim(), rating = rating, photo = photo))
+                        else onSave(orig.copy(name = name.trim(), type = type.trim(), country = country.trim(), shop = shop.trim(), rating = rating, photo = photo))
                     }) { Icon(Icons.Default.Check, "Save") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -456,7 +463,8 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
                 }) { Icon(Icons.Default.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Gallery") }
             }
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            CountryField(country) { country = it }
+            SuggestField("Country", country, WineCountries) { country = it }
+            SuggestField("Shop", shop, Shops) { shop = it }
             Stars(rating, 44.dp) { rating = if (it == rating) it - 1 else it }
             OutlinedTextField(type, { type = it }, label = { Text("Type") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
