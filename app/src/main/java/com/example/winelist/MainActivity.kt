@@ -94,7 +94,12 @@ fun App(db: WineDb) {
     var editing by remember { mutableStateOf<Wine?>(null) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(SortMode.NAME) }
+    val prefs = remember { ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
+    var sort by remember {
+        mutableStateOf(
+            runCatching { SortMode.valueOf(prefs.getString("sort", null) ?: "NAME") }.getOrDefault(SortMode.NAME)
+        )
+    }
     var typeFilter by remember { mutableStateOf<String?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
     var filterMenu by remember { mutableStateOf(false) }
@@ -233,7 +238,11 @@ fun App(db: WineDb) {
                         IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                             SortMode.values().forEach { m ->
-                                DropdownMenuItem(text = { Text(m.label) }, onClick = { sort = m; sortMenu = false })
+                                DropdownMenuItem(text = { Text(m.label) }, onClick = {
+                                    sort = m
+                                    prefs.edit().putString("sort", m.name).apply()
+                                    sortMenu = false
+                                })
                             }
                         }
                     }
