@@ -1,5 +1,6 @@
 package com.example.winelist
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -82,7 +83,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun dupKey(w: Wine) = w.name.trim().lowercase() + "|" + w.type.trim().lowercase() + "|" + w.country.trim().lowercase()
+private fun dupKey(w: Wine) =
+    w.name.trim().lowercase() + "|" + w.type.trim().lowercase() + "|" + w.country.trim().lowercase()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,11 +92,11 @@ fun App(db: WineDb) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val prefs = remember { ctx.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var wines by remember { mutableStateOf(db.all()) }
     var editing by remember { mutableStateOf<Wine?>(null) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    val prefs = remember { ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var sort by remember {
         mutableStateOf(
             runCatching { SortMode.valueOf(prefs.getString("sort", null) ?: "NAME") }.getOrDefault(SortMode.NAME)
@@ -117,7 +119,10 @@ fun App(db: WineDb) {
     val visible = remember(wines, query, sort, typeFilter) {
         wines
             .filter { typeFilter == null || it.type == typeFilter }
-            .filter { it.name.contains(query, true) || it.type.contains(query, true) || it.country.contains(query, true) || it.shop.contains(query, true) }
+            .filter {
+                it.name.contains(query, true) || it.type.contains(query, true) ||
+                    it.country.contains(query, true) || it.shop.contains(query, true)
+            }
             .let {
                 when (sort) {
                     SortMode.NAME -> it.sortedBy { w -> w.name.lowercase() }
@@ -168,7 +173,6 @@ fun App(db: WineDb) {
             }
         }
     }
-
     val zipSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             val list = wines
@@ -376,7 +380,7 @@ fun PhotoView(path: String?, modifier: Modifier) {
 @Composable
 fun SuggestField(label: String, value: String, options: List<String>, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    // when the text already is a full country name, show the whole list again
+    // when the text already is a full option, show the whole list again
     val items = if (options.any { it.equals(value.trim(), true) }) options
                 else options.filter { it.contains(value.trim(), true) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
@@ -446,7 +450,12 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
                     if (orig.id != 0L) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete") }
                     IconButton(onClick = {
                         if (name.isBlank()) Toast.makeText(ctx, "Enter a name", Toast.LENGTH_SHORT).show()
-                        else onSave(orig.copy(name = name.trim(), type = type.trim(), country = country.trim(), shop = shop.trim(), rating = rating, photo = photo))
+                        else onSave(
+                            orig.copy(
+                                name = name.trim(), type = type.trim(), country = country.trim(),
+                                shop = shop.trim(), rating = rating, photo = photo
+                            )
+                        )
                     }) { Icon(Icons.Default.Check, "Save") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
