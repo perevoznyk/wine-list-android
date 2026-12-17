@@ -84,7 +84,8 @@ object PdfExporter {
             val name = TextUtils.ellipsize(w.name, namePaint, W - M - tx, TextUtils.TruncateAt.END).toString()
             c.drawText(name, tx, y + 26, namePaint)
             for (i in 0 until 5) drawStar(c, tx + 8 + i * 20f, y + 42, 8f, if (i < w.rating) red else grey)
-            c.drawText(listOf(w.type, w.country, w.shop).filter { it.isNotBlank() }.joinToString(" · "), tx, y + 68, typePaint)
+            val info = listOf(w.type, w.country, w.shop).filter { it.isNotBlank() }.joinToString(" · ")
+            c.drawText(TextUtils.ellipsize(info, typePaint, W - M - tx, TextUtils.TruncateAt.END).toString(), tx, y + 68, typePaint)
             c.drawLine(M.toFloat(), y + ROW, (W - M).toFloat(), y + ROW, line)
             y += ROW
         }
@@ -148,7 +149,8 @@ object Csv {
         val sb = StringBuilder("\uFEFF")   // BOM so Excel shows accents (ã, é...) correctly
         sb.append("name,rating,type,country,shop\r\n")
         for (w in wines) {
-            sb.append(esc(w.name)).append(',').append(w.rating).append(',').append(esc(w.type)).append(',').append(esc(w.country)).append(',').append(esc(w.shop)).append("\r\n")
+            sb.append(esc(w.name)).append(',').append(w.rating).append(',').append(esc(w.type))
+                .append(',').append(esc(w.country)).append(',').append(esc(w.shop)).append("\r\n")
         }
         return sb.toString()
     }

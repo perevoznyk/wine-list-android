@@ -39,7 +39,10 @@ class WineDb(ctx: Context) : SQLiteOpenHelper(ctx, "wines.db", null, 3) {
         val list = mutableListOf<Wine>()
         readableDatabase.rawQuery("SELECT id,name,rating,type,photo,country,shop FROM wines", null).use { c ->
             while (c.moveToNext()) {
-                list += Wine(c.getLong(0), c.getString(1), c.getInt(2), c.getString(3), c.getString(4), c.getString(5) ?: "", c.getString(6) ?: "")
+                list += Wine(
+                    c.getLong(0), c.getString(1), c.getInt(2), c.getString(3), c.getString(4),
+                    c.getString(5) ?: "", c.getString(6) ?: ""
+                )
             }
         }
         return list

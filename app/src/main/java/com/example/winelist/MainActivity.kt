@@ -1,6 +1,9 @@
 package com.example.winelist
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -70,31 +73,52 @@ enum class SortMode(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var sharedUri by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val db = WineDb(this)
+        // only on a fresh start, so a screen rotation doesn't add the photo twice
+        if (savedInstanceState == null) handleShareIntent(intent)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Red, onPrimary = Color.White)) {
-                App(db)
+                App(db, sharedUri) { sharedUri = null }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(i: Intent?) {
+        if (i?.action == Intent.ACTION_SEND && i.type?.startsWith("image/") == true) {
+            val uri = if (Build.VERSION.SDK_INT >= 33) {
+                i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION") i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+            if (uri != null) sharedUri = uri
         }
     }
 }
 
-private fun dupKey(w: Wine) = w.name.trim().lowercase() + "|" + w.type.trim().lowercase() + "|" + w.country.trim().lowercase()
+private fun dupKey(w: Wine) =
+    w.name.trim().lowercase() + "|" + w.type.trim().lowercase() + "|" + w.country.trim().lowercase()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(db: WineDb) {
+fun App(db: WineDb, sharedUri: Uri?, onSharedHandled: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val prefs = remember { ctx.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var wines by remember { mutableStateOf(db.all()) }
     var editing by remember { mutableStateOf<Wine?>(null) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    val prefs = remember { ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var sort by remember {
         mutableStateOf(
             runCatching { SortMode.valueOf(prefs.getString("sort", null) ?: "NAME") }.getOrDefault(SortMode.NAME)
@@ -114,10 +138,25 @@ fun App(db: WineDb) {
         refresh()
     }
 
+    // a photo shared from another app: save it and open a new record with it
+    LaunchedEffect(sharedUri) {
+        if (sharedUri != null) {
+            val path = withContext(Dispatchers.IO) { Images.saveFromUri(ctx, sharedUri) }
+            onSharedHandled()
+            if (path != null) {
+                searching = false; query = ""
+                editing = Wine(name = "", rating = 0, type = "Red Wine", photo = path)
+            } else toast("Could not read the shared image")
+        }
+    }
+
     val visible = remember(wines, query, sort, typeFilter) {
         wines
             .filter { typeFilter == null || it.type == typeFilter }
-            .filter { it.name.contains(query, true) || it.type.contains(query, true) || it.country.contains(query, true) || it.shop.contains(query, true) }
+            .filter {
+                it.name.contains(query, true) || it.type.contains(query, true) ||
+                    it.country.contains(query, true) || it.shop.contains(query, true)
+            }
             .let {
                 when (sort) {
                     SortMode.NAME -> it.sortedBy { w -> w.name.lowercase() }
@@ -168,7 +207,6 @@ fun App(db: WineDb) {
             }
         }
     }
-
     val zipSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             val list = wines
@@ -190,7 +228,12 @@ fun App(db: WineDb) {
     // ---- editor screen --------------------------------------------------
     val current = editing
     if (current != null) {
-        BackHandler { editing = null }
+        fun closeEditor() {
+            // a cancelled new record: remove its photo file
+            if (current.id == 0L) current.photo?.let { File(it).delete() }
+            editing = null
+        }
+        BackHandler { closeEditor() }
         EditorScreen(
             orig = current,
             onSave = { w ->
@@ -199,7 +242,7 @@ fun App(db: WineDb) {
                 refresh(); editing = null
             },
             onDelete = { deleteWine(current); editing = null },
-            onClose = { editing = null }
+            onClose = { closeEditor() }
         )
         return
     }
@@ -376,7 +419,7 @@ fun PhotoView(path: String?, modifier: Modifier) {
 @Composable
 fun SuggestField(label: String, value: String, options: List<String>, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    // when the text already is a full country name, show the whole list again
+    // when the text already is a full option, show the whole list again
     val items = if (options.any { it.equals(value.trim(), true) }) options
                 else options.filter { it.contains(value.trim(), true) }
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
@@ -446,7 +489,12 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
                     if (orig.id != 0L) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete") }
                     IconButton(onClick = {
                         if (name.isBlank()) Toast.makeText(ctx, "Enter a name", Toast.LENGTH_SHORT).show()
-                        else onSave(orig.copy(name = name.trim(), type = type.trim(), country = country.trim(), shop = shop.trim(), rating = rating, photo = photo))
+                        else onSave(
+                            orig.copy(
+                                name = name.trim(), type = type.trim(), country = country.trim(),
+                                shop = shop.trim(), rating = rating, photo = photo
+                            )
+                        )
                     }) { Icon(Icons.Default.Check, "Save") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -461,7 +509,14 @@ fun EditorScreen(orig: Wine, onSave: (Wine) -> Unit, onDelete: () -> Unit, onClo
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            PhotoView(photo, Modifier.fillMaxWidth().height(340.dp))
+            val shown = photo
+            PhotoView(
+                shown,
+                Modifier.fillMaxWidth().height(340.dp).let {
+                    if (shown != null) it.clickable { Images.searchByImage(ctx, shown) } else it
+                }
+            )
+            if (shown != null) Text("Tap the photo to search it on Google", fontSize = 12.sp, color = Color.Gray)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = {
                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", camFile)
