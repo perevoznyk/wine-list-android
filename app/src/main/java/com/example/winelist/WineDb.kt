@@ -63,6 +63,19 @@ class WineDb(ctx: Context) : SQLiteOpenHelper(ctx, "wines.db", null, 3) {
         writableDatabase.update("wines", values(w), "id=?", arrayOf(w.id.toString()))
     }
 
+    /** Replaces the whole table with the given wines (used by restore). */
+    fun replaceAll(list: List<Wine>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("wines", null, null)
+            for (w in list) db.insert("wines", null, values(w.copy(id = 0)))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun delete(id: Long) {
         writableDatabase.delete("wines", "id=?", arrayOf(id.toString()))
     }

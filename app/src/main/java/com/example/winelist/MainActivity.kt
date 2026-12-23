@@ -129,6 +129,7 @@ fun App(db: WineDb, sharedUri: Uri?, onSharedHandled: () -> Unit) {
     var filterMenu by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<Wine?>(null) }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
 
     fun refresh() { wines = db.all() }
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
@@ -225,6 +226,21 @@ fun App(db: WineDb, sharedUri: Uri?, onSharedHandled: () -> Unit) {
         }
     }
 
+    val backupSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            val list = wines
+            scope.launch {
+                val n = withContext(Dispatchers.IO) {
+                    runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { Backup.write(list, it) } }.getOrNull()
+                }
+                toast(if (n == null) "Backup failed" else "Backup saved: ${list.size} wines, $n photos")
+            }
+        }
+    }
+    val restoreOpen = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) restoreUri = uri
+    }
+
     // ---- editor screen --------------------------------------------------
     val current = editing
     if (current != null) {
@@ -314,6 +330,11 @@ fun App(db: WineDb, sharedUri: Uri?, onSharedHandled: () -> Unit) {
                             DropdownMenuItem(text = { Text("Export CSV") }, onClick = { moreMenu = false; csvSave.launch("wine-list.csv") })
                             DropdownMenuItem(text = { Text("Import CSV") }, onClick = { moreMenu = false; csvOpen.launch(arrayOf("*/*")) })
                             DropdownMenuItem(text = { Text("Export photos (ZIP)") }, onClick = { moreMenu = false; zipSave.launch("wine-photos.zip") })
+                            DropdownMenuItem(text = { Text("Backup (ZIP with photos)") }, onClick = {
+                                moreMenu = false
+                                backupSave.launch("wine-backup-${java.time.LocalDate.now()}.zip")
+                            })
+                            DropdownMenuItem(text = { Text("Restore from backup") }, onClick = { moreMenu = false; restoreOpen.launch(arrayOf("*/*")) })
                         }
                     }
                 },
@@ -344,6 +365,33 @@ fun App(db: WineDb, sharedUri: Uri?, onSharedHandled: () -> Unit) {
                 }
             }
         }
+    }
+
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Restore backup?") },
+            text = { Text("All current wines and photos will be replaced by the contents of the backup.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    restoreUri = null
+                    scope.launch {
+                        val n = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val restored = ctx.contentResolver.openInputStream(uri)!!.use { Backup.read(ctx, it) }
+                                val old = db.all()
+                                db.replaceAll(restored)
+                                old.forEach { w -> w.photo?.let { p -> File(p).delete() } }
+                                restored.size
+                            }.getOrNull()
+                        }
+                        if (n == null) toast("Could not restore: not a valid backup file")
+                        else { refresh(); toast("Restored $n wines") }
+                    }
+                }) { Text("Restore", color = Red) }
+            },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancel") } }
+        )
     }
 
     toDelete?.let { w ->
